@@ -1,0 +1,105 @@
+# rag-prototype
+
+A retrieval-augmented generation (RAG) system built **from scratch**, one small,
+typed, tested slice at a time — deliberately without frameworks until the
+lower-level mechanics justify them.
+
+The goal is understanding, not shortcuts: every architectural decision here is
+explicit and defensible. Frameworks (FastAPI, Pydantic AI, pgvector, LangChain)
+are introduced only once the primitive they abstract is understood first.
+
+## The RAG pipeline
+
+```
+                 INDEXING TIME
+  Document ──► chunk ──► embed ──► ┌─────────────────┐
+                                   │  vector store   │
+  Query ─────────────► embed ────► │ (EmbeddedChunks)│
+                                   └────────┬────────┘
+                 QUERY TIME                 │ cosine similarity
+                                            ▼
+                                   ranked RetrievedChunks ──► (LLM answer)
+```
+
+The core idea: text is split into **chunks**, each chunk is turned into a
+numeric **embedding**, and both live together in a **vector store**. At query
+time the question is embedded with the *same* model, compared against every
+stored embedding by **cosine similarity**, and the closest chunks' original
+*text* (not their vectors) is what would be handed to a chat model.
+
+## Modules
+
+| Module | Responsibility |
+|---|---|
+| `domain.py` | `Document` and `TextChunk` value objects, with invariants enforced in `__post_init__`. |
+| `chunking.py` | Deterministic fixed-character chunker with configurable size and overlap. Guarantees `chunk.content == document.content[chunk.start_offset:chunk.end_offset]`. |
+| `embedding.py` | The `Embedding` type, the `EmbeddedChunk` value object, and the pure `cosine_similarity` function. |
+| `embedder.py` | The `Embedder` **Protocol** and `HashingEmbedder` — a deterministic, framework-free fake embedder for testing the pipeline end-to-end. |
+| *(next)* `retrieval.py` | In-memory vector store: `add` + `search(query, k)` returning ranked `RetrievedChunk`s. |
+
+## Design decisions worth knowing
+
+These are the "why"s behind the code — the interesting part of the project.
+
+- **Value objects are frozen dataclasses with guarded invariants.** A `TextChunk`
+  or `EmbeddedChunk` cannot exist in an invalid state; construction fails loudly
+  rather than deferring a confusing error downstream.
+
+- **`Embedding` is a `tuple[float, ...]`, not a class.** It's a pure value with
+  no behavior of its own — an immutable, hashable sequence. A type alias
+  documents intent at zero runtime cost.
+
+- **The zero-vector guard lives in `cosine_similarity`, not only on
+  `EmbeddedChunk`.** The *query* vector never passes through `EmbeddedChunk`, so
+  the similarity function must defend its own precondition — callers get a clear
+  `ValueError`, never a raw `ZeroDivisionError`.
+
+- **The embedder is a `Protocol` (structural typing).** The fake embedder now and
+  a real LM Studio adapter later are interchangeable *without inheritance* — and
+  mypy verifies the substitution statically.
+
+- **`dimensions` is embedder instance state, not a per-call argument.** This
+  guarantees indexing and querying use the identical transform; you cannot
+  accidentally embed a chunk and a query into differently-sized spaces.
+
+- **The fake embedder uses feature hashing, not random noise.** Hashing tokens
+  into a fixed number of buckets makes *lexical overlap* produce *higher cosine
+  similarity*, so retrieval tests assert something meaningful rather than merely
+  "exact text finds itself."
+
+- **`hashlib.sha256`, never the built-in `hash()`.** Python's `hash()` for
+  strings is randomized per process (`PYTHONHASHSEED`), which would silently make
+  the embedder non-reproducible across runs. `sha256` is stable everywhere.
+
+## Testing philosophy
+
+- Behaviour is pinned by tests before moving on; the suite is the specification.
+- Value objects are constructed directly (via small factory helpers), never
+  mocked — they're cheap and their invariants are part of what's under test.
+- The fake embedder is a **fake**, not a mock: real, deterministic behavior lets
+  the whole retrieval pipeline be tested with no network and no model weights.
+
+## Getting started
+
+Requires Python ≥ 3.11 and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync                 # install dependencies
+uv run pytest           # run the test suite
+uv run mypy src tests   # type-check
+uv run ruff check       # lint
+```
+
+## Roadmap
+
+- [x] Domain models + deterministic chunker
+- [x] Embedding value types + cosine similarity
+- [x] Deterministic fake embedder (feature hashing)
+- [ ] In-memory vector store + retrieval tests
+- [ ] Real LM Studio embedding adapter
+- [ ] Persistent PostgreSQL / pgvector storage
+- [ ] FastAPI boundary with Pydantic request/response models
+- [ ] RAG answer generation and evaluation
+- [ ] Pydantic AI tools and agent workflows
+
+Design briefs for each step live in [`docs/`](docs/).
