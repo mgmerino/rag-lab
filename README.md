@@ -35,7 +35,7 @@ stored embedding by **cosine similarity**, and the closest chunks' original
 | `chunking.py` | Deterministic fixed-character chunker with configurable size and overlap. Guarantees `chunk.content == document.content[chunk.start_offset:chunk.end_offset]`. |
 | `embedding.py` | The `Embedding` type, the `EmbeddedChunk` value object, and the pure `cosine_similarity` function. |
 | `embedder.py` | The `Embedder` **Protocol** and `HashingEmbedder` — a deterministic, framework-free fake embedder for testing the pipeline end-to-end. |
-| *(next)* `retrieval.py` | In-memory vector store: `add` + `search(query, k)` returning ranked `RetrievedChunk`s. |
+| `store.py` | The `VectorStore` **Protocol**, the `RetrievedChunk` result type, and `InMemoryVectorStore` — a linear-scan store returning ranked top-`k` results by cosine similarity. |
 
 ## Design decisions worth knowing
 
@@ -90,12 +90,34 @@ uv run mypy src tests   # type-check
 uv run ruff check       # lint
 ```
 
+## See it retrieve
+
+`examples/demo.py` runs the whole pipeline end-to-end — index a small corpus,
+then ask questions and print the ranked chunks:
+
+```bash
+uv run python examples/demo.py
+```
+
+```
+Indexed 6 chunks from 3 documents.
+
+❓ how do I set a breakpoint in python?
+  1. [0.217] (python.md) Python uses the built-in breakpoint function to drop into the pdb debugger...
+  2. [0.186] (ruby.md) Ruby developers reach for the debugger gem or pry to set breakpoints...
+  3. [0.079] (python.md) with the pdb flag to inspect a failing test at the point it broke.
+```
+
+Each question surfaces its own topic first; the cross-topic overlap (Ruby's
+debugging doc ranking second for a Python debugging question) is the feature
+hashing capturing shared vocabulary — not a coincidence.
+
 ## Roadmap
 
 - [x] Domain models + deterministic chunker
 - [x] Embedding value types + cosine similarity
 - [x] Deterministic fake embedder (feature hashing)
-- [ ] In-memory vector store + retrieval tests
+- [x] In-memory vector store + retrieval tests
 - [ ] Real LM Studio embedding adapter
 - [ ] Persistent PostgreSQL / pgvector storage
 - [ ] FastAPI boundary with Pydantic request/response models
