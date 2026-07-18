@@ -15,11 +15,17 @@ def test_embed_is_deterministic(embedder: HashingEmbedder) -> None:
 
     assert embedder.embed(text1) == embedder.embed(text2)
 
-@pytest.mark.parametrize("text", ["Text to embed here", "Another text to embed \
-with other words"])
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Text to embed here",
+        "Another text to embed \
+with other words",
+    ],
+)
 def test_embedding_has_length_of_dimensions(
-    text: str,
-    embedder: HashingEmbedder
+    text: str, embedder: HashingEmbedder
 ) -> None:
     assert len(embedder.embed(text)) == embedder.dimensions
 
@@ -35,6 +41,7 @@ def test_shared_tokens_produce_positive_similarity(
 
     assert cosine_similarity(embed1, embed2) > 0.8
 
+
 def test_disjoint_vocabularies_produce_near_zero_similarity(
     embedder: HashingEmbedder,
 ) -> None:
@@ -45,6 +52,7 @@ def test_disjoint_vocabularies_produce_near_zero_similarity(
     embed2 = embedder.embed(text2)
 
     assert cosine_similarity(embed1, embed2) < 0.1
+
 
 def test_non_empty_text_never_yields_zero_vector(
     embedder: HashingEmbedder,
@@ -57,8 +65,5 @@ def test_non_empty_text_never_yields_zero_vector(
 
 @pytest.mark.parametrize("text", ["", "    ", "   .  :"])
 def test_empty_or_tokenless_text_raises(text: str, embedder: HashingEmbedder) -> None:
-    with pytest.raises(
-        ValueError,
-        match="cannot embed text with no tokens"
-    ):
+    with pytest.raises(ValueError, match="cannot embed text with no tokens"):
         embedder.embed(text)

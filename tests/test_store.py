@@ -1,8 +1,8 @@
 import pytest
 
 from rag_prototype.domain import TextChunk
-from rag_prototype.embedding import EmbeddedChunk
 from rag_prototype.embedder import HashingEmbedder
+from rag_prototype.embedding import EmbeddedChunk
 from rag_prototype.store import InMemoryVectorStore
 
 
@@ -65,6 +65,7 @@ def test_results_are_sorted_by_score_descending(
 
     assert [r.embed_chunk for r in results] == [most, some, none]
 
+
 def test_search_returns_at_most_k_results(
     embedder: HashingEmbedder,
     store: InMemoryVectorStore,
@@ -111,10 +112,7 @@ def test_non_positive_k_is_rejected(
     store: InMemoryVectorStore,
     k: int,
 ) -> None:
-    with pytest.raises(
-        ValueError,
-        match="number of results must be positive"
-    ):
+    with pytest.raises(ValueError, match="number of results must be positive"):
         store.search(embedder.embed("a query"), k)
 
 
@@ -144,8 +142,9 @@ def test_related_query_outranks_unrelated_chunk(
     query = embedder.embed("ruby tooling")
 
     related = make_embedded_chunk(embedder, "ruby debugging tools")
-    unrelated = make_embedded_chunk(embedder, "creating the perfect ring when the ruby stone shines")
-
+    unrelated = make_embedded_chunk(
+        embedder, "creating the perfect ring when the ruby stone shines"
+    )
 
     store.add(unrelated)
     store.add(related)

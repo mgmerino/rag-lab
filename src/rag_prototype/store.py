@@ -1,15 +1,19 @@
 from dataclasses import dataclass
-from rag_prototype.embedding import EmbeddedChunk, Embedding, cosine_similarity
 from typing import Protocol
+
+from rag_prototype.embedding import EmbeddedChunk, Embedding, cosine_similarity
+
 
 @dataclass(frozen=True)
 class RetrievedChunk:
     embed_chunk: EmbeddedChunk
     score: float
 
+
 class VectorStore(Protocol):
     def add(self, chunk: EmbeddedChunk) -> None: ...
     def search(self, query: Embedding, k: int) -> list[RetrievedChunk]: ...
+
 
 class InMemoryVectorStore:
     def __init__(self) -> None:

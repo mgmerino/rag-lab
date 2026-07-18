@@ -1,11 +1,14 @@
-import re
 import hashlib
+import re
 from dataclasses import dataclass
-from rag_prototype.embedding import Embedding
 from typing import Protocol
+
+from rag_prototype.embedding import Embedding
+
 
 class Embedder(Protocol):
     def embed(self, text: str) -> Embedding: ...
+
 
 @dataclass
 class HashingEmbedder:
