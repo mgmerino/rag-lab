@@ -162,10 +162,7 @@ def test_source_is_propagated_to_every_chunk() -> None:
         overlap=1,
     )
 
-    assert all(
-        chunk.source == "/etc/nixos/configuration.nix"
-        for chunk in chunks
-    )
+    assert all(chunk.source == "/etc/nixos/configuration.nix" for chunk in chunks)
 
 
 def test_positions_are_zero_based_and_sequential() -> None:
@@ -190,12 +187,7 @@ def test_chunk_content_matches_its_document_offsets() -> None:
     )
 
     for chunk in chunks:
-        assert (
-            chunk.content
-            == document.content[
-                chunk.start_offset:chunk.end_offset
-            ]
-        )
+        assert chunk.content == document.content[chunk.start_offset : chunk.end_offset]
 
 
 def test_repeated_calls_are_deterministic() -> None:

@@ -1,10 +1,8 @@
-from rag_prototype.domain import TextChunk, Document
+from rag_prototype.domain import Document, TextChunk
+
 
 def chunk_document(
-    document: Document,
-    *,
-    chunk_size: int,
-    overlap: int
+    document: Document, *, chunk_size: int, overlap: int
 ) -> list[TextChunk]:
     # check invariants
     if chunk_size <= 0:
@@ -34,13 +32,15 @@ def chunk_document(
 
         # Get the content
         content = text[doc_ptr:end]
-        chunks.append(TextChunk(
-            source = document.source,
-            position = position,
-            content = content,
-            start_offset = doc_ptr,
-            end_offset = end
-        ))
+        chunks.append(
+            TextChunk(
+                source=document.source,
+                position=position,
+                content=content,
+                start_offset=doc_ptr,
+                end_offset=end,
+            )
+        )
 
         # Once a chunk reaches the document end, the loop stops instead of
         # calculating another overlapping start

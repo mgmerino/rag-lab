@@ -12,6 +12,10 @@ dependencies = []
 [project.scripts]
 rag-prototype = "rag_prototype:main"
 
+[tool.ruff.lint]
+# Defaults (E, F) plus I: isort-style import ordering and grouping.
+extend-select = ["I"]
+
 [build-system]
 requires = ["uv_build>=0.11.28,<0.12.0"]
 build-backend = "uv_build"
