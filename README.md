@@ -35,6 +35,7 @@ stored embedding by **cosine similarity**, and the closest chunks' original
 | `chunking.py` | Deterministic fixed-character chunker with configurable size and overlap. Guarantees `chunk.content == document.content[chunk.start_offset:chunk.end_offset]`. |
 | `embedding.py` | The `Embedding` type, the `EmbeddedChunk` value object, and the pure `cosine_similarity` function. |
 | `embedder.py` | The `Embedder` **Protocol** and `HashingEmbedder` — a deterministic, framework-free fake embedder for testing the pipeline end-to-end. |
+| `lmstudio.py` | `LMStudioEmbedder` — a real `Embedder` backed by LM Studio's OpenAI-compatible HTTP API, with an injectable `httpx.Client` and an `EmbeddingError` boundary. |
 | `store.py` | The `VectorStore` **Protocol**, the `RetrievedChunk` result type, and `InMemoryVectorStore` — a linear-scan store returning ranked top-`k` results by cosine similarity. |
 
 ## Design decisions worth knowing
@@ -54,9 +55,16 @@ These are the "why"s behind the code — the interesting part of the project.
   the similarity function must defend its own precondition — callers get a clear
   `ValueError`, never a raw `ZeroDivisionError`.
 
-- **The embedder is a `Protocol` (structural typing).** The fake embedder now and
-  a real LM Studio adapter later are interchangeable *without inheritance* — and
-  mypy verifies the substitution statically.
+- **The embedder is a `Protocol` (structural typing).** The fake `HashingEmbedder`
+  and the real `LMStudioEmbedder` are interchangeable *without inheritance* — and
+  mypy verifies the substitution statically. The rest of the pipeline never
+  changed when the real adapter arrived; that is the payoff.
+
+- **Adapters own their failure boundary.** `LMStudioEmbedder` wraps malformed
+  responses in an `EmbeddingError` (with `raise ... from exc` chaining) instead
+  of leaking raw `KeyError`/`IndexError`, so callers depend on the `Embedder`
+  contract, not on httpx internals. The HTTP client is injected so tests drive it
+  with `httpx.MockTransport` and never touch the network.
 
 - **`dimensions` is embedder instance state, not a per-call argument.** This
   guarantees indexing and querying use the identical transform; you cannot
@@ -118,7 +126,7 @@ hashing capturing shared vocabulary — not a coincidence.
 - [x] Embedding value types + cosine similarity
 - [x] Deterministic fake embedder (feature hashing)
 - [x] In-memory vector store + retrieval tests
-- [ ] Real LM Studio embedding adapter
+- [x] Real LM Studio embedding adapter
 - [ ] Persistent PostgreSQL / pgvector storage
 - [ ] FastAPI boundary with Pydantic request/response models
 - [ ] RAG answer generation and evaluation
