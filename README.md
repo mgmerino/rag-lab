@@ -127,7 +127,7 @@ hashing capturing shared vocabulary — not a coincidence.
 - [x] Deterministic fake embedder (feature hashing)
 - [x] In-memory vector store + retrieval tests
 - [x] Real LM Studio embedding adapter
-- [ ] Persistent PostgreSQL / pgvector storage
+- [x] Persistent PostgreSQL / pgvector storage
 - [ ] FastAPI boundary with Pydantic request/response models
 - [ ] RAG answer generation and evaluation
 - [ ] Pydantic AI tools and agent workflows
