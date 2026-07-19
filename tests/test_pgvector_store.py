@@ -39,8 +39,8 @@ def pg_store() -> Iterator[PgvectorStore]:
         pytest.skip(f"no pgvector database reachable at {DSN}")
 
     try:
-        create_schema(conn)
-        yield PgvectorStore(conn)
+        create_schema(conn, dimensions=EMBEDDING_DIM)
+        yield PgvectorStore(conn, dimensions=EMBEDDING_DIM)
     finally:
         conn.rollback()
         conn.close()
@@ -106,3 +106,14 @@ def test_ranking_agrees_with_in_memory_store(
     mem_ranking = [r.embed_chunk for r in in_memory.search(query, k=3)]
 
     assert pg_ranking == mem_ranking
+
+
+def test_add_rejects_embedding_of_wrong_dimension(
+    pg_store: PgvectorStore,
+) -> None:
+    # A store built for EMBEDDING_DIM must refuse a vector from a different model.
+    wrong = HashingEmbedder(dimensions=EMBEDDING_DIM // 2)
+    chunk = make_embedded_chunk(wrong, "python programming language")
+
+    with pytest.raises(ValueError, match="dimensions"):
+        pg_store.add(chunk)

@@ -6,7 +6,10 @@ from rag_prototype.domain import TextChunk
 from rag_prototype.embedding import EmbeddedChunk, Embedding
 from rag_prototype.store import RetrievedChunk
 
-CREATE_SCHEMA = """
+# nomic-embed-text (the Step 05 default) produces 768-dim vectors.
+DEFAULT_DIMENSIONS = 768
+
+SCHEMA_TEMPLATE = """
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE IF NOT EXISTS chunks (
@@ -17,22 +20,51 @@ CREATE TABLE IF NOT EXISTS chunks (
     start_offset    INTEGER     NOT NULL,
     end_offset      INTEGER     NOT NULL,
     embedding_model TEXT        NOT NULL,
-    embedding       VECTOR(768) NOT NULL
+    embedding       VECTOR({dimensions}) NOT NULL
 );
 """
 
 
-def create_schema(connection: psycopg.Connection) -> None:
+def _validate_dimensions(dimensions: int) -> None:
+    # This value is interpolated into DDL (a column type can't be a bound
+    # %(param)s), so it must be a plain positive int — that guarantee is what
+    # keeps the .format() below injection-safe. Note bool is an int subclass in
+    # Python, so exclude it explicitly (VECTOR(True) is nonsense).
+    if isinstance(dimensions, bool) or not isinstance(dimensions, int):
+        raise ValueError("dimensions must be an int")
+    if dimensions <= 0:
+        raise ValueError("dimensions must be positive")
+
+
+def create_schema(
+    connection: psycopg.Connection, *, dimensions: int = DEFAULT_DIMENSIONS
+) -> None:
     """Run the DDL: enable pgvector and create the chunks table. Idempotent."""
-    connection.execute(CREATE_SCHEMA)
+    _validate_dimensions(dimensions)
+    connection.execute(SCHEMA_TEMPLATE.format(dimensions=dimensions))
 
 
 class PgvectorStore:
-    def __init__(self, connection: psycopg.Connection) -> None:
+    def __init__(
+        self, connection: psycopg.Connection, *, dimensions: int = DEFAULT_DIMENSIONS
+    ) -> None:
+        _validate_dimensions(dimensions)
         self._conn = connection
+        self._dimensions = dimensions
         register_vector(self._conn)
 
+    def _check_embedding(self, embedding: Embedding) -> None:
+        # A store holds vectors of exactly one width: you cannot mix vectors from
+        # two different embedders. Fail early with a clear Python error instead of
+        # a downstream Postgres dimension-mismatch.
+        if len(embedding) != self._dimensions:
+            raise ValueError(
+                f"embedding has {len(embedding)} dimensions, "
+                f"store expects {self._dimensions}"
+            )
+
     def add(self, chunk: EmbeddedChunk) -> None:
+        self._check_embedding(chunk.embedding)
         text_chunk = chunk.chunk
         self._conn.execute(
             """
@@ -58,6 +90,7 @@ class PgvectorStore:
     def search(self, query: Embedding, k: int) -> list[RetrievedChunk]:
         if k <= 0:
             raise ValueError("number of results must be positive")
+        self._check_embedding(query)
 
         with self._conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
