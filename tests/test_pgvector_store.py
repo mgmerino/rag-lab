@@ -117,3 +117,51 @@ def test_add_rejects_embedding_of_wrong_dimension(
 
     with pytest.raises(ValueError, match="dimensions"):
         pg_store.add(chunk)
+
+def test_search_returns_at_most_k(
+    embedder: HashingEmbedder,
+    pg_store: PgvectorStore,
+) -> None:
+    query = embedder.embed("python programming language")
+
+    chunk1 = make_embedded_chunk(embedder, "python programming language")
+    chunk2 = make_embedded_chunk(embedder, "python language")
+    chunk3 = make_embedded_chunk(embedder, "python dataclass")
+
+    pg_store.add(chunk1)
+    pg_store.add(chunk2)
+    pg_store.add(chunk3)
+
+    results = pg_store.search(query, k=1)
+
+    assert len(results) == 1
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_non_positive_k_is_rejected(
+    embedder: HashingEmbedder,
+    pg_store: PgvectorStore,
+    limit: int
+) -> None:
+    query = embedder.embed("a query")
+
+    with pytest.raises(ValueError, match="number of results must be positive"):
+        pg_store.search(query, k=limit)
+
+def test_exact_text_query_ranks_its_own_chunk_first(
+    embedder: HashingEmbedder,
+    pg_store: PgvectorStore,
+) -> None:
+    query = embedder.embed("python programming language")
+
+    chunk_from_query = make_embedded_chunk(embedder, "python programming language")
+    chunk2 = make_embedded_chunk(embedder, "python language")
+    chunk3 = make_embedded_chunk(embedder, "italian pasta recipes")
+
+    pg_store.add(chunk3)
+    pg_store.add(chunk2)
+    pg_store.add(chunk_from_query)
+
+    results = pg_store.search(query, 3)
+
+    assert results[0].embed_chunk == chunk_from_query
