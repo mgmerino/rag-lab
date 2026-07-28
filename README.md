@@ -5,8 +5,11 @@ typed, tested slice at a time — deliberately without frameworks until the
 lower-level mechanics justify them.
 
 The goal is understanding, not shortcuts: every architectural decision here is
-explicit and defensible. Frameworks (FastAPI, Pydantic AI, pgvector, LangChain)
-are introduced only once the primitive they abstract is understood first.
+explicit and defensible. Frameworks and infrastructure are introduced only once
+the primitive they abstract is understood first: persistent **pgvector** storage
+arrived only after a hand-written in-memory store proved the retrieval core, and
+heavier frameworks (FastAPI, Pydantic AI, LangChain) stay deferred until the
+mechanics they hide are built by hand.
 
 ## The RAG pipeline
 
@@ -37,6 +40,7 @@ stored embedding by **cosine similarity**, and the closest chunks' original
 | `embedder.py` | The `Embedder` **Protocol** and `HashingEmbedder` — a deterministic, framework-free fake embedder for testing the pipeline end-to-end. |
 | `lmstudio.py` | `LMStudioEmbedder` — a real `Embedder` backed by LM Studio's OpenAI-compatible HTTP API, with an injectable `httpx.Client` and an `EmbeddingError` boundary. |
 | `store.py` | The `VectorStore` **Protocol**, the `RetrievedChunk` result type, and `InMemoryVectorStore` — a linear-scan store returning ranked top-`k` results by cosine similarity. |
+| `pgvector_store.py` | `PgvectorStore` — a **persistent** `VectorStore` backed by PostgreSQL + pgvector: ranking is pushed into SQL via the cosine-distance operator (`<=>`) and converted back to similarity. Ships a `create_schema` DDL helper and a validated, configurable embedding `dimensions`. |
 
 ## Design decisions worth knowing
 
@@ -79,6 +83,20 @@ These are the "why"s behind the code — the interesting part of the project.
   strings is randomized per process (`PYTHONHASHSEED`), which would silently make
   the embedder non-reproducible across runs. `sha256` is stable everywhere.
 
+- **The persistent store pushes ranking into SQL, then restores the contract.**
+  `PgvectorStore` ranks with pgvector's cosine-*distance* operator (`<=>`,
+  `ORDER BY ... ASC`) and converts back to *similarity* (`score = 1 - distance`)
+  so it agrees with `InMemoryVectorStore` about what "best" means. The math leaves
+  Python entirely; because both satisfy the `VectorStore` Protocol, nothing
+  upstream notices the swap.
+
+- **The embedding dimension is a validated, interpolated integer — not a bound
+  parameter.** A column type like `VECTOR(768)` cannot be a `%(param)s`, so
+  `dimensions` is checked (positive `int`, excluding `bool`) and interpolated into
+  the DDL, while every *value* still flows through psycopg's `%(name)s` params.
+  Store and schema share the width, enforcing "you cannot mix vectors from two
+  different embedders in one store."
+
 ## Testing philosophy
 
 - Behaviour is pinned by tests before moving on; the suite is the specification.
@@ -86,6 +104,11 @@ These are the "why"s behind the code — the interesting part of the project.
   mocked — they're cheap and their invariants are part of what's under test.
 - The fake embedder is a **fake**, not a mock: real, deterministic behavior lets
   the whole retrieval pipeline be tested with no network and no model weights.
+- **Integration tests earn the name.** A SQL store's behaviour *is* the SQL, so
+  `PgvectorStore` is tested against a real pgvector Postgres — marked
+  `@pytest.mark.integration`, skipped when none is reachable, and isolated by
+  transaction-per-test rollback — cross-checking its ranking against the
+  in-memory store. A fake returning canned rows would prove nothing.
 
 ## Getting started
 
@@ -119,6 +142,20 @@ Indexed 6 chunks from 3 documents.
 Each question surfaces its own topic first; the cross-topic overlap (Ruby's
 debugging doc ranking second for a Python debugging question) is the feature
 hashing capturing shared vocabulary — not a coincidence.
+
+`examples/demo_pgvector.py` is the **fully-real** counterpart: the same corpus
+and queries, but embedded by **LM Studio** and stored in a **pgvector** Postgres
+— both `Embedder` and `VectorStore` Protocols swapped for real backends at once,
+the pipeline in between unchanged. It probes the model's real embedding dimension
+at startup (so it fits any model), treats both services as hard requirements, and
+degrades gracefully with a hint if either is unreachable. Configure via
+`DATABASE_URL`, `LM_STUDIO_URL`, and `LM_STUDIO_MODEL`
+(see [`docs/STEP_06_pgvector_store.md`](docs/STEP_06_pgvector_store.md)):
+
+```bash
+LM_STUDIO_URL=http://<host>:1234/v1 LM_STUDIO_MODEL=<model> \
+  uv run python examples/demo_pgvector.py
+```
 
 ## Roadmap
 
